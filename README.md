@@ -51,6 +51,21 @@ All files created during the test run itself are discarded.
 
 When you've made modifications to the code that will result in a new "golden" state, you'll need to generate and commit a new `tests/<test-name>/results.json` file.
 
+## Running a program
+
+A caller that runs one program several times builds it once, so building and running are two scripts.
+
+`./bin/build-program.sh <program-dir>` copies the LFE modules in that folder to `<program-dir>/build/src`, compiles each one, and leaves the `.beam` files in `<program-dir>/build/ebin`.
+If the folder has a `preprocess.escript`, the script runs it on the copy before it compiles, so a library can change the code that is built without changing the folder's own files.
+The compiler's errors and warnings go to the error output, and a program that doesn't compile gives exit code 1.
+
+`./bin/run-program.sh <program-dir>` runs `main:main/0` from that folder once.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
+The program inherits them, and its library uses them to send each call to the caller and read the reply.
+The program's output, error output and exit code are its own.
+
+`./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
+
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
 [golden]: https://ro-che.info/articles/2017-12-04-golden-tests
 [exercism]: https://exercism.io
