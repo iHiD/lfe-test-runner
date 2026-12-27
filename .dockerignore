@@ -7,3 +7,4 @@ tests/
 .dockerignore
 Dockerfile
 bootstrap/_build/
+program-tests/
