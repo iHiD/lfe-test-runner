@@ -109,7 +109,7 @@ fi
 echo "does-not-compile: a run of a program that was never built"
 run_program 'ok'
 check "does-not-compile: run exit code" "${program_exit_code}" 1
-check "does-not-compile: calls" "${received}" "$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') "
+check "does-not-compile: calls" "${received}" ""
 
 if [ ${exit_code} -eq 0 ]; then
     echo "run-program tests passed"
