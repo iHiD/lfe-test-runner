@@ -190,9 +190,15 @@ form(lambda, [Args0 | Body], _, Current) ->
     [lambda, Args | function_body(Args, Body, Current)];
 form('match-lambda', Clauses, _, Current) ->
     ['match-lambda' | [clause(C, Current, function) || C <- Clauses]];
-form(Let, [Bindings0 | Body], _, Current) when Let =:= 'let'; Let =:= 'let*' ->
+form('let', [Bindings0 | Body], _, Current) ->
     {Bindings, Vars} = lists:unzip([binding(B, Current) || B <- unwrap1(Bindings0)]),
-    [Let, Bindings | lists:append(Vars)] ++ body(Body, Current);
+    ['let', Bindings | lists:append(Vars)] ++ body(Body, Current);
+%% In let*, each binding's variables are sent before the next binding runs,
+%% through a binding to _ for each one.
+form('let*', [Bindings0 | Body], _, Current) ->
+    Bindings = lists:append([[Binding | [['_', Var] || Var <- Vars]]
+                             || {Binding, Vars} <- [binding(B, Current) || B <- unwrap1(Bindings0)]]),
+    ['let*', Bindings | body(Body, Current)];
 form(Flet, [Definitions | Body], _, Current) when Flet =:= flet; Flet =:= 'flet*'; Flet =:= fletrec ->
     [Flet, [local_function(D, Current) || D <- unwrap1(Definitions)] | body(Body, Current)];
 form(progn, Body, _, Current) ->

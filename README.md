@@ -78,6 +78,7 @@ Then it compiles `main.lfe` again through `worlds_lfe`, which adds calls that se
 
 - `@line_started` when a line of `main.lfe` starts to run.
 - `@variable_changed` for each variable bound by a `let` or `let*`, with the binding's line and the value as LFE prints it (20 levels deep).
+  `let` sends its variables once every binding has run, and `let*` sends each binding's variables before the next binding runs.
 - `@variable_changed` for the parameters of a `defun`, a `lambda`, a `match-lambda` and an `flet`, and for the variables bound by the patterns of `case`, `receive`, `catch` and `cond`'s `?=` clauses, on the clause's line.
 
 LFE's compiler gives every expression in a function the line of its `defun`, so `worlds_lfe` takes the lines from LFE's tokens.
@@ -89,7 +90,6 @@ Nothing is added after a body's last expression, so a recursive call in last pos
 
 The walker knows LFE's special forms, function calls, BIFs and LFE's core functions.
 Code inside any other form, such as a macro, a backquote, `lc`, `bc` or a threading macro, gets no line calls of its own, and runs as part of the line that holds it.
-`let*` sends its variables together, after every binding has run.
 A `cond` clause that starts with `?=` sends no line of its own.
 
 If the traced compile fails, the plain build stays, and `bin/run-program.sh` leaves `programs.executed_lines` out of `@launched`.
