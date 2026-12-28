@@ -64,7 +64,7 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines` and `programs.stdout_per_line`, separated by tabs.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
@@ -97,6 +97,27 @@ If the traced compile fails, the plain build stays, and `bin/run-program.sh` lea
 `bin/run-program.sh` runs the program through `worlds_trace:main/0`.
 It opens the calls pipe once, as an ordinary file that any process can write to, and calls the world's `interop:connect/0` so that `program_started` comes before the first line.
 After 10,000 lines it sends `@lines_stopped` and the program carries on untraced.
+
+### Prints with their lines
+
+`bin/run-program.sh` runs the program through `worlds_stdout:main/0`, which gives it a group leader of its own, then runs it through `worlds_trace:main/0`.
+Every print on the BEAM is a message to the printing process's group leader, and the printer waits for the reply.
+This group leader sends the text on the calls pipe before it replies, so prints arrive in order with the world calls:
+
+```
+@stdout_written	5	Starting\n
+```
+
+The text goes to the pipe in place of the output.
+Processes the program spawns inherit the group leader.
+Requests that aren't prints, such as reading input, go to the original group leader.
+
+A print in the last position of a function leaves no frame on the stack, and LFE's frames carry only their `defun`'s line, so the group leader can't learn the line from the stack.
+So the walk in `worlds_lfe` turns each `io:format`, `io:fwrite`, `io:put_chars`, `io:write`, `io:nl`, `lfe_io:format`, `lfe_io:print` and `lfe_io:prettyprint` call into a call to `worlds_stdout:print_at/4` with its line.
+`print_at/4` keeps the line in the printing process's dictionary while the print runs, and the group leader reads it from there.
+A print the walk can't see, such as one inside a macro, takes the last line that started.
+If the traced build failed, prints have an empty line.
+A print to another device, such as `(io:format 'standard_error ...)`, isn't sent.
 
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
 [golden]: https://ro-che.info/articles/2017-12-04-golden-tests

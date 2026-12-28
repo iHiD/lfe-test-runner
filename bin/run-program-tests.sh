@@ -41,7 +41,8 @@ run_program() {
         exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
         moves=0
         while IFS="$(printf '\t')" read -r name line <&3; do
-            echo "${name}:${line}" >> "${work_dir}/received"
+            # printf, because echo in some shells turns the escaped \n of a print into a new line.
+            printf '%s:%s\n' "${name}" "${line}" >> "${work_dir}/received"
             case "${name}" in @*) continue ;; esac
             case "${name}" in
                 can_move)
@@ -73,9 +74,10 @@ check() {
     fi
 }
 
-launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines')"
-# Each line of main.lfe that runs comes before the calls it makes.
-expected_calls="${launched} program_started:0 @line_started:5 @line_started:6 @line_started:11 can_move:11 @line_started:12 @line_started:13 move:13 @line_started:14 @line_started:11 can_move:11 @line_started:12 @line_started:13 move:13 @line_started:14 @line_started:11 can_move:11 @line_started:15 @line_started:7 turn_left:7 "
+launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.stdout_per_line')"
+# Each line of main.lfe that runs comes before the calls it makes, and each
+# print arrives on the calls pipe with its line.
+expected_calls="${launched} program_started:0 @line_started:5 $(printf '@stdout_written:5\tStarting\\n') @line_started:6 @line_started:11 can_move:11 @line_started:12 @line_started:13 move:13 @line_started:14 @line_started:11 can_move:11 @line_started:12 @line_started:13 move:13 @line_started:14 @line_started:11 can_move:11 @line_started:15 @line_started:7 turn_left:7 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -85,18 +87,18 @@ check "maze: build output" "$(cat "${work_dir}/build-output")" ""
 rm -r "${work_dir}"/program/*.lfe "${work_dir}/program/preprocess.escript" "${work_dir}/program/build/src"
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls}@line_started:8 "
-check "maze, ok: output" "${output}" "Starting Finished "
+check "maze, ok: calls" "${received}" "${expected_calls}@line_started:8 $(printf '@stdout_written:8\tFinished\\n') "
+check "maze, ok: output" "${output}" ""
 check "maze, ok: exit code" "${program_exit_code}" 0
 
 run_program 'done'
 check "maze, done: calls" "${received}" "${expected_calls}"
-check "maze, done: output" "${output}" "Starting "
+check "maze, done: output" "${output}" ""
 check "maze, done: exit code" "${program_exit_code}" 0
 
 run_program 'error\tYou walked into a wall'
 check "maze, error: calls" "${received}" "${expected_calls}"
-check "maze, error: output" "${output}" "Starting "
+check "maze, error: output" "${output}" ""
 check "maze, error: exit code" "${program_exit_code}" 1
 
 echo "does-not-compile: the build fails and names the line"
@@ -123,6 +125,17 @@ check "variables: calls" "${received}" "$(printf '%s ' "${launched}" program_sta
     "$(printf '@variable_changed:9\tcount\t2')" @line_started:10 can_move:10 @line_started:12 \
     "$(printf '@variable_changed:5\tsteps\t2')" @line_started:6 turn_left:6 \
     @line_started:7 @line_started:14 "$(printf '@variable_changed:14\tname\t"maze"')")"
+
+echo "prints: each print is sent with its line"
+build_program program-tests/prints
+check "prints: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+# The prints inside the macro take the line that holds the macro.
+check "prints: calls" "$(grep -v -e '^@line_started' -e '^@variable_changed' "${work_dir}/received" | tr '\n' ' ')" "$(printf '%s ' "${launched}" program_started:0 \
+    "$(printf '@stdout_written:8\titem 1\\n')" "$(printf '@stdout_written:8\titem 2\\n')" \
+    "$(printf '@stdout_written:9\ttwice\\n')" "$(printf '@stdout_written:9\ttwice\\n')" \
+    move:10 "$(printf '@stdout_written:13\tdone\\n')")"
+check "prints: output" "${output}" ""
 
 if [ ${exit_code} -eq 0 ]; then
     echo "run-program tests passed"

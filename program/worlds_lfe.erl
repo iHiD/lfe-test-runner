@@ -8,6 +8,7 @@
 %% each wrapper in an expression into (progn (worlds_trace:line N) ...), adds
 %% worlds_trace:var calls for the variables that patterns bind, and strips the
 %% wrappers from patterns, guards, quoted data and every form it doesn't know.
+%% It also turns each print into worlds_stdout:print_at/4 with its line.
 %% parse_transform/2 then gives every node of the generated Erlang code the
 %% line of the line call before it, so stack frames show the student's lines.
 -module(worlds_lfe).
@@ -219,6 +220,15 @@ form(F, Args, _, Current) when F =:= funcall; F =:= call; F =:= tuple; F =:= lis
                                F =:= cons; F =:= 'andalso'; F =:= 'orelse'; F =:= '++';
                                F =:= map; F =:= '!'; F =:= 'list*' ->
     [F | body(Args, Current)];
+%% (io:format "~p~n" (list x)) on line 7 becomes
+%% (call 'worlds_stdout 'print_at 7 'io 'format (list "~p~n" (list x))),
+%% so the group leader can send the print with its line.
+form(Head, Args, _, Current) when Head =:= 'io:format'; Head =:= 'io:fwrite'; Head =:= 'io:put_chars';
+                                  Head =:= 'io:nl'; Head =:= 'io:write'; Head =:= 'lfe_io:format';
+                                  Head =:= 'lfe_io:print'; Head =:= 'lfe_io:prettyprint' ->
+    [Module, Function] = string:split(atom_to_list(Head), ":"),
+    [call, [quote, worlds_stdout], [quote, print_at], Current,
+     [quote, list_to_atom(Module)], [quote, list_to_atom(Function)], [list | body(Args, Current)]];
 form(Head, Args, X, Current) ->
     Name = atom_to_list(Head),
     Record = lists:prefix("make-", Name) orelse lists:prefix("set-", Name),
