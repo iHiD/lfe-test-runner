@@ -36,8 +36,10 @@ plain() ->
 
 %% If the traced compile fails, the plain build stays, and
 %% bin/run-program.sh leaves programs.executed_lines out of @launched.
+%% With type optimisation, the compiler turns a call it can prove will fail
+%% into a tail call, so the callers' frames vanish from a crash's stack.
 traced() ->
-    case worlds_lfe:compile("main.lfe", []) of
+    case worlds_lfe:compile("main.lfe", [no_type_opt]) of
         {ok, Binary} -> ok = file:write_file("../ebin/main.beam", Binary);
         error -> ok = file:write_file("../worlds/untraced", <<>>)
     end.

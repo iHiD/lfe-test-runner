@@ -24,13 +24,27 @@ build_program() {
     build_exit_code=$?
 }
 
+# Builds a program with a reader on the calls pipe, and keeps every line it reads.
+# $1: program folder
+build_program_with_pipe() {
+    rm -rf "${work_dir}/program" "${work_dir}/calls"
+    cp -r "$1" "${work_dir}/program"
+    mkfifo "${work_dir}/calls"
+    cat "${work_dir}/calls" > "${work_dir}/build-calls" &
+    INTEROP_CALLS="${work_dir}/calls" bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
+    build_exit_code=$?
+    wait
+}
+
 # Runs the built program, records each call as name:line, and answers each one.
+# It keeps each error event whole, in the order they came.
 # The program can move twice, and the test chooses the reply to turn_left.
 # $1: reply to turn_left
 run_program() {
     rm -f "${work_dir}/calls" "${work_dir}/replies"
     mkfifo "${work_dir}/calls" "${work_dir}/replies"
     : > "${work_dir}/received"
+    : > "${work_dir}/errors"
 
     INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
         bin/run-program.sh "${work_dir}/program" > "${work_dir}/output" 2> "${work_dir}/error-output" &
@@ -41,7 +55,10 @@ run_program() {
         exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
         moves=0
         while IFS="$(printf '\t')" read -r name line <&3; do
-            echo "${name}:${line}" >> "${work_dir}/received"
+            case "${name}" in
+                @error_*) printf '%s\t%s\n' "${name}" "${line}" >> "${work_dir}/errors" ;;
+                *) echo "${name}:${line}" >> "${work_dir}/received" ;;
+            esac
             case "${name}" in @*) continue ;; esac
             case "${name}" in
                 can_move)
@@ -64,6 +81,7 @@ run_program() {
     wait "${caller}" 2> /dev/null
     received=$(tr '\n' ' ' < "${work_dir}/received")
     output=$(tr '\n' ' ' < "${work_dir}/output")
+    errors=$(cat "${work_dir}/errors")
 }
 
 check() {
@@ -73,7 +91,7 @@ check() {
     fi
 }
 
-launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines')"
+launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\tprograms.executed_lines')"
 # Each line of main.lfe that runs comes before the calls it makes.
 expected_calls="${launched} program_started:0 @line_started:5 @line_started:6 @line_started:11 can_move:11 @line_started:12 @line_started:13 move:13 @line_started:14 @line_started:11 can_move:11 @line_started:12 @line_started:13 move:13 @line_started:14 @line_started:11 can_move:11 @line_started:15 @line_started:7 turn_left:7 "
 
@@ -108,6 +126,11 @@ if ! grep -q '^main.lfe:4:' "${work_dir}/build-output"; then
     exit_code=1
 fi
 
+echo "does-not-compile: the build sends the error, on the line that names the missing function"
+build_program_with_pipe program-tests/does-not-compile
+check "does-not-compile: build exit code with a pipe" "${build_exit_code}" 1
+check "does-not-compile: build calls" "$(cat "${work_dir}/build-calls")" "$(printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\tprograms.executed_lines\n@error_raised\tcompile\t6\tundefined_function\tfunction missing-function/0 undefined\tfile\tmain.lfe\traw\tmain.lfe:6: function missing-function/0 undefined')"
+
 echo "does-not-compile: a run of a program that was never built"
 run_program 'ok'
 check "does-not-compile: run exit code" "${program_exit_code}" 1
@@ -123,6 +146,23 @@ check "variables: calls" "${received}" "$(printf '%s ' "${launched}" program_sta
     "$(printf '@variable_changed:9\tcount\t2')" @line_started:10 can_move:10 @line_started:12 \
     "$(printf '@variable_changed:5\tsteps\t2')" @line_started:6 turn_left:6 \
     @line_started:7 @line_started:14 "$(printf '@variable_changed:14\tname\t"maze"')")"
+
+echo "crashes: the run sends the error with a frame for each call"
+build_program program-tests/crashes
+check "crashes: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "crashes: exit code" "${program_exit_code}" 1
+check "crashes: output" "${output}" ""
+check "crashes: errors" "${errors}" "$(printf '%s\n' \
+    '@error_raised	runtime	14	badmatch	no match of value #(3 3)	file	main.lfe	raw	exception error: no match of value #(3 3)\n  in main:check/1 (main.lfe, line 14)\n  in main:count/1 (main.lfe, line 10)\n  in main:main/0 (main.lfe, line 6)' \
+    '@error_frame_added	14	main.lfe	main:check/1' \
+    '@error_frame_added	10	main.lfe	main:count/1' \
+    '@error_frame_added	6	main.lfe	main:main/0')"
+if ! grep -q 'in main:count/1' "${work_dir}/error-output"; then
+    echo "crashes: the error output doesn't show the crash"
+    cat "${work_dir}/error-output"
+    exit_code=1
+fi
 
 if [ ${exit_code} -eq 0 ]; then
     echo "run-program tests passed"

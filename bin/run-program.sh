@@ -13,6 +13,8 @@
 # The program's output, error output and exit code.
 # If INTEROP_CALLS is set, each line of main.lfe that runs is also sent on the
 # calls pipe as @line_started, and each variable it binds as @variable_changed.
+# If the program crashes, the error is also sent as @error_raised, with an
+# @error_frame_added for each frame in main.lfe.
 
 # Example:
 # INTEROP_CALLS=/tmp/calls INTEROP_REPLIES=/tmp/replies ./bin/run-program.sh path/to/program/folder/
@@ -28,9 +30,9 @@ fi
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
     if [ -f "$1/build/worlds/untraced" ]; then
-        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
+        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\n' >&9
     else
-        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' >&9
+        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\tprograms.executed_lines\n' >&9
     fi
 fi
 
@@ -45,5 +47,7 @@ fi
 # A program that crashes would otherwise spend its time writing erl_crash.dump.
 export ERL_CRASH_DUMP_SECONDS=0
 
-# worlds_trace opens the calls pipe for the line events, then runs main:main/0.
-exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa build/worlds -s worlds_trace main -s init stop
+# worlds_errors runs the program through worlds_trace, which opens the calls
+# pipe for the line events, then runs main:main/0. If the program crashes,
+# worlds_errors sends the error.
+exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa build/worlds -s worlds_errors main -s init stop

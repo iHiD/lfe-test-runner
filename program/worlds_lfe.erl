@@ -104,6 +104,7 @@ forms([], Acc) ->
 forms(Tokens, Acc) ->
     case lfe_parse:sexpr(Tokens) of
         {ok, Line, Form, Rest} -> forms(Rest, [{Form, Line} | Acc]);
+        {more, _} -> {error, missing_token};
         {error, Error, _} -> {error, Error}
     end.
 
