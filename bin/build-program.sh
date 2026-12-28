@@ -11,7 +11,7 @@
 # The built program is left in the folder's build/ folder, with the runner's
 # own modules from program/ in build/worlds.
 # main.beam is built through worlds_lfe, which adds the calls that send each
-# line that runs.
+# line that runs, and gives each print its line.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -22,7 +22,7 @@ if [ -z "$1" ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.stdout_per_line\n' > "${INTEROP_CALLS}"
 fi
 
 root_dir=$(realpath "$(dirname "$0")/..")
