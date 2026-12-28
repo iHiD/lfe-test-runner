@@ -12,6 +12,8 @@
 # own modules from program/ in build/worlds.
 # main.beam is built through worlds_lfe, which adds the calls that send each
 # line that runs.
+# If INTEROP_CALLS is set, each error in main.lfe is also sent on the calls pipe
+# as @error_raised.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -21,8 +23,11 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+# The build keeps this end of the calls pipe open, so a caller that reads the
+# pipe until it closes also reads the errors sent after this line.
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
+    exec 9> "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\tprograms.executed_lines\n' >&9
 fi
 
 root_dir=$(realpath "$(dirname "$0")/..")
@@ -47,10 +52,10 @@ fi
 cd "${build_dir}/src" || exit 1
 
 # The runner's modules are compiled first, in the same Erlang, which saves
-# starting Erlang twice. worlds_trace:build/0 compiles every module, and goes
+# starting Erlang twice. worlds_errors:build/0 compiles every module, and goes
 # on after one fails so that every error is shown.
 WORLDS_RUNNER_DIR="${root_dir}" erl -noinput -eval '
     Modules = filelib:wildcard(filename:join(os:getenv("WORLDS_RUNNER_DIR"), "program/*.erl")),
     [{ok, _} = compile:file(Module, [{outdir, "../worlds"}, report]) || Module <- Modules],
     true = code:add_patha("../worlds"),
-    worlds_trace:build().' >&2
+    worlds_errors:build().' >&2
