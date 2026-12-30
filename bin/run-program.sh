@@ -50,4 +50,4 @@ export ERL_CRASH_DUMP_SECONDS=0
 # worlds_errors runs the program through worlds_trace, which opens the calls
 # pipe for the line events, then runs main:main/0. If the program crashes,
 # worlds_errors sends the error.
-exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa build/worlds -s worlds_errors main -s init stop
+exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa "${root_dir}/program/ebin" -s worlds_errors main -s init stop

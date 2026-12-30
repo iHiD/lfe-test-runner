@@ -8,8 +8,7 @@
 
 # Output:
 # The compiler's errors and warnings on the error output, and its exit code.
-# The built program is left in the folder's build/ folder, with the runner's
-# own modules from program/ in build/worlds.
+# The built program is left in the folder's build/ folder.
 # main.beam is built through worlds_lfe, which adds the calls that send each
 # line that runs.
 # If INTEROP_CALLS is set, each error in main.lfe is also sent on the calls pipe
@@ -51,11 +50,7 @@ fi
 
 cd "${build_dir}/src" || exit 1
 
-# The runner's modules are compiled first, in the same Erlang, which saves
-# starting Erlang twice. worlds_errors:build/0 compiles every module, and goes
-# on after one fails so that every error is shown.
-WORLDS_RUNNER_DIR="${root_dir}" erl -noinput -eval '
-    Modules = filelib:wildcard(filename:join(os:getenv("WORLDS_RUNNER_DIR"), "program/*.erl")),
-    [{ok, _} = compile:file(Module, [{outdir, "../worlds"}, report]) || Module <- Modules],
-    true = code:add_patha("../worlds"),
-    worlds_errors:build().' >&2
+# The image compiled the runner's modules in program/ into program/ebin.
+# worlds_errors:build/0 compiles every module, and goes on after one fails so that
+# every error is shown.
+erl -noinput -pa "${root_dir}/program/ebin" -eval 'worlds_errors:build().' >&2

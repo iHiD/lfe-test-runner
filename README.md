@@ -71,7 +71,7 @@ The program's output, error output and exit code are its own.
 ### Executed lines
 
 The modules in `program/` are the runner's own code for a program.
-`bin/build-program.sh` compiles them into `<program-dir>/build/worlds`, in the same Erlang that then builds the program.
+The image compiles them into `program/ebin` when it is built, and `bin/build-program.sh` and `bin/run-program.sh` add that folder to Erlang's code path.
 
 `worlds_trace:build/0` builds every module as written first, so the compiler's errors and warnings describe the student's code.
 Then it compiles `main.lfe` again through `worlds_lfe`, which adds calls that send events:
