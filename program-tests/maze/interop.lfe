@@ -1,5 +1,5 @@
 (defmodule interop
-  (export (exec 3) (exec 4)))
+  (export (connect 0) (exec 3) (exec 4)))
 
 (defun exec (name line args)
   (exec name line args 'string))
@@ -25,8 +25,18 @@
   (('number value) (binary_to_integer value))
   ((_ value) (unicode:characters_to_list value)))
 
+;; Opens the pipes and sends program_started, if no call has done so yet.
+;; A runner that sends its own events on the calls pipe calls this before main:main/0,
+;; so that program_started comes first. It returns once program_started has its reply.
+(defun connect ()
+  (let ((ref (make_ref)))
+    (! (server) (tuple (self) ref 'connect))
+    (receive
+      ((tuple reply-ref 'ok) (when (=:= reply-ref ref))
+       'ok))))
+
 ;; One process holds both pipes, because only the process that opens a raw file can use it.
-;; LFE runs no code before main:main/0, so the first call starts that process.
+;; LFE runs no code before main:main/0, so the first call or connect/0 starts that process.
 (defun server ()
   (case (whereis 'interop)
     ('undefined
@@ -51,6 +61,8 @@
 
 (defun serve (calls replies)
   (receive
+    ((tuple from ref 'connect)
+     (! from (tuple ref 'ok)))
     ((tuple from ref call)
      (! from (tuple ref (request calls replies call)))))
   (serve calls replies))

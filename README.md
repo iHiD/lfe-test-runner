@@ -64,9 +64,39 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
+
+### Executed lines
+
+The modules in `program/` are the runner's own code for a program.
+The image compiles them into `program/ebin` when it is built, and `bin/build-program.sh` and `bin/run-program.sh` add that folder to Erlang's code path.
+
+`worlds_trace:build/0` builds every module as written first, so the compiler's errors and warnings describe the student's code.
+Then it compiles `main.lfe` again through `worlds_lfe`, which adds calls that send events:
+
+- `@line_started` when a line of `main.lfe` starts to run.
+- `@variable_changed` for each variable bound by a `let` or `let*`, with the binding's line and the value as LFE prints it (20 levels deep).
+  `let` sends its variables once every binding has run, and `let*` sends each binding's variables before the next binding runs.
+- `@variable_changed` for the parameters of a `defun`, a `lambda`, a `match-lambda` and an `flet`, and for the variables bound by the patterns of `case`, `receive`, `catch` and `cond`'s `?=` clauses, on the clause's line.
+
+LFE's compiler gives every expression in a function the line of its `defun`, so `worlds_lfe` takes the lines from LFE's tokens.
+Before it parses `main.lfe`, it wraps every form that starts a line as `(worlds-at <line> ...)`, on the same line, so the line stays with the code through LFE's parser and macros.
+It then walks LFE's forms.
+Each wrapper in an expression becomes `(progn (worlds_trace:line <line>) ...)`, and every other wrapper is removed.
+A parse transform then gives each node of the generated Erlang code the line of the line call before it, so stack frames show the student's lines too.
+Nothing is added after a body's last expression, so a recursive call in last position stays a tail call.
+
+The walker knows LFE's special forms, function calls, BIFs and LFE's core functions.
+Code inside any other form, such as a macro, a backquote, `lc`, `bc` or a threading macro, gets no line calls of its own, and runs as part of the line that holds it.
+A `cond` clause that starts with `?=` sends no line of its own.
+
+If the traced compile fails, the plain build stays, and `bin/run-program.sh` leaves `programs.executed_lines` out of `@launched`.
+
+`bin/run-program.sh` runs the program through `worlds_trace:main/0`.
+It opens the calls pipe once, as an ordinary file that any process can write to, and calls the world's `interop:connect/0` so that `program_started` comes before the first line.
+After 10,000 lines it sends `@lines_stopped` and the program carries on untraced.
 
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
 [golden]: https://ro-che.info/articles/2017-12-04-golden-tests

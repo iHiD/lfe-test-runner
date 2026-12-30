@@ -9,6 +9,8 @@
 # Output:
 # The compiler's errors and warnings on the error output, and its exit code.
 # The built program is left in the folder's build/ folder.
+# main.beam is built through worlds_lfe, which adds the calls that send each
+# line that runs.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -19,7 +21,7 @@ if [ -z "$1" ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
 fi
 
 root_dir=$(realpath "$(dirname "$0")/..")
@@ -31,7 +33,7 @@ export ERL_LIBS="${root_dir}/_build/default/lib"
 
 # The program is built from a copy of its modules, so the folder's own files stay as they were written.
 rm -rf "${build_dir}"
-mkdir -p "${build_dir}/src" "${build_dir}/ebin" || exit 1
+mkdir -p "${build_dir}/src" "${build_dir}/ebin" "${build_dir}/worlds" || exit 1
 cp "${program_dir}"/*.lfe "${build_dir}/src/" || exit 1
 
 # LFE gives a function no way to learn the line it was called from.
@@ -43,9 +45,7 @@ fi
 
 cd "${build_dir}/src" || exit 1
 
-# Compiles every module, and goes on after one fails so that every error is shown.
-erl -noinput -eval '
-    Results = [lfe_comp:file(File, [report, {outdir, "../ebin"}])
-               || File <- lists:sort(filelib:wildcard("*.lfe"))],
-    Built = lists:all(fun(Result) -> is_tuple(Result) andalso element(1, Result) =:= ok end, Results),
-    halt(case Built of true -> 0; false -> 1 end).' >&2
+# The image compiled the runner's modules in program/ into program/ebin.
+# worlds_trace:build/0 compiles every module, and goes on after one fails so that
+# every error is shown.
+erl -noinput -pa "${root_dir}/program/ebin" -eval 'worlds_trace:build().' >&2
