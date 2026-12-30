@@ -10,7 +10,9 @@
 # The compiler's errors and warnings on the error output, and its exit code.
 # The built program is left in the folder's build/ folder.
 # main.beam is built through worlds_lfe, which adds the calls that send each
-# line that runs.
+# line that runs, and gives each print its line.
+# If INTEROP_CALLS is set, each error in main.lfe is also sent on the calls pipe
+# as @error_raised.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -20,8 +22,11 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+# The build keeps this end of the calls pipe open, so a caller that reads the
+# pipe until it closes also reads the errors sent after this line.
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
+    exec 9> "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\tprograms.executed_lines\tprograms.stdout_per_line\n' >&9
 fi
 
 root_dir=$(realpath "$(dirname "$0")/..")
@@ -46,6 +51,6 @@ fi
 cd "${build_dir}/src" || exit 1
 
 # The image compiled the runner's modules in program/ into program/ebin.
-# worlds_trace:build/0 compiles every module, and goes on after one fails so that
+# worlds_errors:build/0 compiles every module, and goes on after one fails so that
 # every error is shown.
-erl -noinput -pa "${root_dir}/program/ebin" -eval 'worlds_trace:build().' >&2
+erl -noinput -pa "${root_dir}/program/ebin" -eval 'worlds_errors:build().' >&2

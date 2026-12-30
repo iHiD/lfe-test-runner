@@ -64,7 +64,7 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.structured_errors` and `programs.executed_lines`, separated by tabs.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
@@ -97,6 +97,29 @@ If the traced compile fails, the plain build stays, and `bin/run-program.sh` lea
 `bin/run-program.sh` runs the program through `worlds_trace:main/0`.
 It opens the calls pipe once, as an ordinary file that any process can write to, and calls the world's `interop:connect/0` so that `program_started` comes before the first line.
 After 10,000 lines it sends `@lines_stopped` and the program carries on untraced.
+
+### Errors as data
+
+If `main.lfe` doesn't compile, `worlds_errors:build/0` compiles it again to get the errors as data, and sends each one on the calls pipe:
+
+```
+@error_raised	compile	6	undefined_function	function missing-function/0 undefined	file	main.lfe	raw	main.lfe:6: function missing-function/0 undefined
+```
+
+LFE gives each error the line of the top-level form it is in, such as the `defun`.
+When the error names a function or a symbol, the build sends the first line of that form where the name appears instead.
+LFE gives no columns, so the events have no `start_column`.
+Errors from `lfe_scan` and `lfe_parse` have the kind `syntax` and no type, and the build sends only the first of them.
+A missing `)` is reported on the line of the form that is never closed.
+Other errors have the kind `compile`, and their type is the tag of the compiler's description, such as `undefined_function` or `unbound_symbol`.
+
+`bin/run-program.sh` runs the program through `worlds_errors:main/0`, which runs it through `worlds_trace:main/0`.
+If the program crashes, it prints LFE's description of the error on the error output, sends `@error_raised` with the kind `runtime`, then sends one `@error_frame_added` for each frame of the stack in `main.lfe`, innermost first, and stops with exit code 1.
+The type is the error's tag (`badmatch`, `badarith`, `function_clause`), or `throw` or `exit`.
+The frames have the student's lines because the traced build renumbers the code (see "Executed lines").
+A call in the last position of a function leaves no frame, so its caller is missing from the stack.
+The traced build turns off the compiler's type optimisation (`no_type_opt`), which would otherwise turn a call it can prove will fail into such a call.
+A crash in a process the program spawns is not sent.
 
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
 [golden]: https://ro-che.info/articles/2017-12-04-golden-tests
