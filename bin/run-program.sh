@@ -46,4 +46,4 @@ fi
 export ERL_CRASH_DUMP_SECONDS=0
 
 # worlds_trace opens the calls pipe for the line events, then runs main:main/0.
-exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa build/worlds -s worlds_trace main -s init stop
+exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa "${root_dir}/program/ebin" -s worlds_trace main -s init stop
