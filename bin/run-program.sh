@@ -50,4 +50,4 @@ export ERL_CRASH_DUMP_SECONDS=0
 # worlds_stdout gives the program a group leader that sends each print, then
 # runs it through worlds_trace, which opens the calls pipe for the line events
 # and runs main:main/0.
-exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa build/worlds -s worlds_stdout main -s init stop
+exec erl -noinput -pa "${root_dir}/_build/default/lib/lfe/ebin" -pa build/ebin -pa "${root_dir}/program/ebin" -s worlds_stdout main -s init stop
