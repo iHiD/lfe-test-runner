@@ -4,7 +4,7 @@
 %% bin/build-program.sh calls build/0, which builds the program as
 %% worlds_trace:build/0 does and sends any errors in main.lfe.
 %% bin/run-program.sh calls main/0, which runs the program through
-%% worlds_trace:main/0 and sends the error if the program crashes.
+%% worlds_stdout:main/0 and sends the error if the program crashes.
 -module(worlds_errors).
 -export([build/0, compile_errors/0, main/0, run/1]).
 
@@ -109,7 +109,7 @@ form_lines([_ | Rest], Depth, Lines) -> form_lines(Rest, Depth, Lines).
 %% Running
 
 main() ->
-    run(fun worlds_trace:main/0).
+    run(fun worlds_stdout:main/0).
 
 %% Runs the program. If it crashes, this sends the error, prints LFE's own
 %% description of it on the error output, and stops with exit code 1.

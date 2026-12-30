@@ -76,6 +76,7 @@ connect() ->
         false -> ok
     end.
 
+%% The process keeps the line, for a print that the walk couldn't tag.
 line(Line) ->
     case persistent_term:get({?MODULE, lines}, undefined) of
         undefined ->
@@ -83,7 +84,7 @@ line(Line) ->
         Lines ->
             counters:add(Lines, 1, 1),
             case counters:get(Lines, 1) of
-                N when N =< ?LINE_LIMIT -> send(["line_started", Line]);
+                N when N =< ?LINE_LIMIT -> put({?MODULE, line}, Line), send(["line_started", Line]);
                 N when N =:= ?LINE_LIMIT + 1 -> send(["lines_stopped", Line]);
                 _ -> ok
             end

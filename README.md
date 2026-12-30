@@ -64,7 +64,7 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.structured_errors` and `programs.executed_lines`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.structured_errors`, `programs.executed_lines` and `programs.stdout_per_line`, separated by tabs.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
@@ -113,13 +113,34 @@ Errors from `lfe_scan` and `lfe_parse` have the kind `syntax` and no type, and t
 A missing `)` is reported on the line of the form that is never closed.
 Other errors have the kind `compile`, and their type is the tag of the compiler's description, such as `undefined_function` or `unbound_symbol`.
 
-`bin/run-program.sh` runs the program through `worlds_errors:main/0`, which runs it through `worlds_trace:main/0`.
+`bin/run-program.sh` runs the program through `worlds_errors:main/0`, which runs it through `worlds_stdout:main/0` and `worlds_trace:main/0`.
 If the program crashes, it prints LFE's description of the error on the error output, sends `@error_raised` with the kind `runtime`, then sends one `@error_frame_added` for each frame of the stack in `main.lfe`, innermost first, and stops with exit code 1.
 The type is the error's tag (`badmatch`, `badarith`, `function_clause`), or `throw` or `exit`.
 The frames have the student's lines because the traced build renumbers the code (see "Executed lines").
 A call in the last position of a function leaves no frame, so its caller is missing from the stack.
 The traced build turns off the compiler's type optimisation (`no_type_opt`), which would otherwise turn a call it can prove will fail into such a call.
 A crash in a process the program spawns is not sent.
+
+### Prints with their lines
+
+`worlds_stdout:main/0` gives the program a group leader of its own, then runs it through `worlds_trace:main/0`.
+Every print on the BEAM is a message to the printing process's group leader, and the printer waits for the reply.
+This group leader sends the text on the calls pipe before it replies, so prints arrive in order with the world calls:
+
+```
+@stdout_written	5	Starting\n
+```
+
+The text goes to the pipe in place of the output.
+Processes the program spawns inherit the group leader.
+Requests that aren't prints, such as reading input, go to the original group leader.
+
+A print in the last position of a function leaves no frame on the stack, and LFE's frames carry only their `defun`'s line, so the group leader can't learn the line from the stack.
+So the walk in `worlds_lfe` turns each `io:format`, `io:fwrite`, `io:put_chars`, `io:write`, `io:nl`, `lfe_io:format`, `lfe_io:print` and `lfe_io:prettyprint` call into a call to `worlds_stdout:print_at/4` with its line.
+`print_at/4` keeps the line in the printing process's dictionary while the print runs, and the group leader reads it from there.
+A print the walk can't see, such as one inside a macro, takes the last line that started.
+If the traced build failed, prints have an empty line.
+A print to another device, such as `(io:format 'standard_error ...)`, isn't sent.
 
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
 [golden]: https://ro-che.info/articles/2017-12-04-golden-tests
